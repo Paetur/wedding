@@ -4,15 +4,19 @@ Website: **https://wedding.notin.fo/**
 
 [Setup wizard](https://wedding.notin.fo/setup.html) · [Administrator sign-in](https://wedding.notin.fo/admin/) · [Cloud setup guide](https://wedding.notin.fo/docs/StudioSetup.html)
 
-This repository deploys the selected [RSVP Manager release](https://github.com/Paetur/RSVP-Manager/releases/tag/v0.10.0) directly at the domain root. It contains deployment instructions; application files come from the verified release ZIP.
+This repository deploys the selected [RSVP Manager release](https://github.com/Paetur/RSVP-Manager/releases/tag/v0.11.0) directly at the domain root. It contains deployment instructions; application files come from the verified release ZIP.
 
 ## Deploy
 
-Open **Actions → Deploy RSVP → Run workflow** and select `v0.10.0`. The workflow checks the archive and every included file, then publishes the website using GitHub Pages. It does not create or change a Supabase project, run SQL, restore a backup or publish an event.
+Open **Actions → Deploy RSVP → Run workflow** on `main`. Select **deploy** and enter `v0.11.0`. Leaving the tag blank uses the release pinned in `deployment.json`. The workflow verifies full CI and the selected release archive, then publishes the website using GitHub Pages.
+
+To redeploy the preceding website release, run **deploy** with `v0.10.0` after confirming backend compatibility. The Pages workflow updates website files. Database updates and event publication are separate administrator operations.
 
 ## Existing backend and upgrades
 
-The existing installation is configured. Keep the Actions connection variables, custom domain, root path, Auth redirects and backend secrets. Backup format 3 remains current. For an existing 0.9.1 backend, take a protected Full backup, then apply the reviewed organizer RSVP correction, submission rule and translation registry updates before deploying the 0.10.0 website. Take a fresh Full backup after the backend update. Use the SQL installer only with an empty application schema. The Pages workflow updates only the website files.
+The existing installation uses the configured Supabase project. For an upgrade from 0.10.0, retain a protected Full backup and verify the database against the release before deploying. The household history, organizer RSVP submission and related safeguards require the reviewed 0.11.0 function, policy and translation changes. Backup format 3 remains current. Use the complete SQL installer only with an empty application schema.
+
+The default **deploy** operation continues to use the existing public browser connection. This installation uses the two public Actions variables listed below. The [optional GitHub Pages backend manager](pages-manager/README.md) requires a separate service and GitHub App. Its **switch** and **rollback** operations are for changing backend connections.
 
 For a separate new empty installation, create its Supabase project and use the setup wizard:
 
@@ -43,6 +47,6 @@ GitHub Pages binds wedding.notin.fo to this repository with HTTPS enforcement. D
 
 ## Verification before deployment
 
-The deployment checker now requires successful full CI for the selected public release tag’s exact commit before it downloads/builds a Pages artifact. All three application jobs must pass; lightweight checks, skipped jobs, missing evidence or GitHub API failures stop deployment. If blocked, run the full verification workflow in the public release repository and wait for success, then retry this manual deployment workflow. The accepted CI commit and run URL are recorded in the new artifact.
+The deployment checker requires successful full CI for the selected public release tag’s exact commit before it downloads/builds a Pages artifact. All three application jobs must pass; lightweight checks, skipped jobs, missing evidence or GitHub API failures stop deployment. If blocked, run the full verification workflow in the public release repository and wait for success, then retry this manual deployment workflow. The accepted CI commit and run URL are recorded in the new artifact.
 
-Updating this checker does not run the manual Pages deployment or change the installed database/event.
+Deployment starts when an operator dispatches the manual workflow.

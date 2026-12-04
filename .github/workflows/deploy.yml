@@ -1,12 +1,32 @@
 name: Deploy RSVP
-run-name: Deploy RSVP ${{ inputs.release_tag }}
+run-name: RSVP ${{ inputs.operation }} ${{ inputs.release_tag }}
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: Published RSVP-Manager version tag
+      operation:
+        description: Publish a release, switch the hosted backend, or restore the previous backend
         required: true
-        default: v0.10.0
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - switch
+          - rollback
+      release_tag:
+        description: Published RSVP-Manager version tag (blank uses the configured or currently hosted release)
+        required: false
+        type: string
+      profile_id:
+        description: Saved profile ID for a switch
+        required: false
+        type: string
+      expected_profile:
+        description: Profile fingerprint supplied by the deployment controls
+        required: false
+        type: string
+      expected_active:
+        description: Current backend fingerprint supplied by the deployment controls
+        required: false
         type: string
 permissions:
   contents: read
@@ -14,32 +34,58 @@ concurrency:
   group: github-pages
   cancel-in-progress: false
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Verify full CI and the selected release
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          RSVP_SUPABASE_URL: ${{ vars.RSVP_SUPABASE_URL }}
-          RSVP_PUBLISHABLE_KEY: ${{ vars.RSVP_PUBLISHABLE_KEY }}
-        run: python3 build-pages.py --tag "$RELEASE_TAG" --output _site
-      - name: Upload website
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: _site
-  deploy:
-    needs: build
+  publish:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Download and verify selected release
+        id: build
+        env:
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PROFILE_ID: ${{ inputs.profile_id }}
+          EXPECTED_PROFILE: ${{ inputs.expected_profile }}
+          EXPECTED_ACTIVE: ${{ inputs.expected_active }}
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          RSVP_SUPABASE_URL: ${{ vars.RSVP_SUPABASE_URL }}
+          RSVP_PUBLISHABLE_KEY: ${{ vars.RSVP_PUBLISHABLE_KEY }}
+          RSVP_BACKEND_ACTIVATION: ${{ vars.RSVP_BACKEND_ACTIVATION }}
+          RSVP_PAGES_MANAGEMENT_URL: ${{ vars.RSVP_PAGES_MANAGEMENT_URL }}
+          RSVP_PAGES_VARIABLE_TOKEN: ${{ secrets.RSVP_PAGES_VARIABLE_TOKEN }}
+        run: |
+          python3 build-pages.py --tag "$RELEASE_TAG" --output _site \
+            --operation "$OPERATION" --profile-id "$PROFILE_ID" --expected-profile "$EXPECTED_PROFILE" \
+            --expected-active "$EXPECTED_ACTIVE" \
+            --site-base "$PAGES_BASE_URL" --plan "$RUNNER_TEMP/rsvp-pages-plan.json"
+      - name: Upload website
+        if: steps.build.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Record pending backend activation
+        if: steps.build.outputs.publish == 'true'
+        env:
+          RSVP_PAGES_VARIABLE_TOKEN: ${{ secrets.RSVP_PAGES_VARIABLE_TOKEN }}
+        run: python3 build-pages.py --stage-activation "$RUNNER_TEMP/rsvp-pages-plan.json"
       - name: Publish Pages
         id: publish
+        if: steps.build.outputs.publish == 'true'
         uses: actions/deploy-pages@v4
+      - name: Verify the published backend and retain rollback
+        if: steps.build.outputs.publish == 'true'
+        env:
+          RSVP_PAGES_VARIABLE_TOKEN: ${{ secrets.RSVP_PAGES_VARIABLE_TOKEN }}
+        run: python3 build-pages.py --finalize-activation "$RUNNER_TEMP/rsvp-pages-plan.json"
