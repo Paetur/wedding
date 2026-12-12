@@ -145,6 +145,7 @@ def build_site(archive, output, version, site_path, api_url='', public_key='', v
                management_url='', activation_marker=None):
     site_path = checked_path(site_path)
     cfg = connection(api_url, public_key)
+    cfg['installType'] = 'github-pages'
     if management_url:
         cfg['pagesManagementUrl'] = checked_origin(management_url, 'Pages management URL')
     if output.exists():
