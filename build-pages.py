@@ -1,5 +1,5 @@
 """Download a pinned public release, verify it, and prepare a Pages-only artifact."""
-import argparse, base64, hashlib, json, re, shutil, stat, tempfile, urllib.parse, urllib.request, zipfile
+import argparse, base64, hashlib, json, os, re, shutil, stat, tempfile, urllib.parse, urllib.request, zipfile
 from pathlib import Path, PurePosixPath
 MAX_DOWNLOAD = 32 * 1024 * 1024
 MAX_OPENED = 128 * 1024 * 1024
@@ -50,6 +50,9 @@ def connection(url, key):
 
 def download(url):
     request = urllib.request.Request(url, headers={'User-Agent': 'RSVP-Pages-deployment', 'Accept': 'application/vnd.github+json'})
+    # Keep the runner token on GitHub API requests only, including when a download redirects.
+    if url.startswith('https://api.github.com/repos/') and (token := os.environ.get('GITHUB_TOKEN')):
+        request.add_unredirected_header('Authorization', 'Bearer ' + token)
     with urllib.request.urlopen(request, timeout=60) as response:
         data = response.read(MAX_DOWNLOAD + 1)
     if len(data) > MAX_DOWNLOAD:
@@ -187,7 +190,6 @@ def build_site(archive, output, version, site_path, api_url='', public_key='', v
         return info
 
 def main():
-    import os
     import pages_profiles
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('deployment.json'))

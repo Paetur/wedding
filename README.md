@@ -1,54 +1,38 @@
-# RSVP Manager installation
+# RSVP Manager on GitHub Pages
 
-Website: **https://wedding.notin.fo/**
+[Invitation](https://wedding.notin.fo/) · [Administrator sign-in](https://wedding.notin.fo/admin/) · [Setup wizard](https://wedding.notin.fo/setup.html)
 
-[Setup wizard](https://wedding.notin.fo/setup.html) · [Administrator sign-in](https://wedding.notin.fo/admin/) · [Cloud setup guide](https://wedding.notin.fo/docs/StudioSetup.html)
+This repository deploys [RSVP Manager 0.15.0](https://github.com/Paetur/RSVP-Manager/releases/tag/v0.15.0) at the root of **wedding.notin.fo**. The application files come from the verified release ZIP. The active Supabase project, its data and the event's publication settings stay in place when the website is updated.
 
-This repository deploys the selected [RSVP Manager release](https://github.com/Paetur/RSVP-Manager/releases/tag/v0.14.0) directly at the domain root. Application files come from the verified release ZIP.
+## Upgrade from 0.14.0
 
-## Deploy
+1. Back up the database and private photo storage. Apply the [reviewed backend changes](https://github.com/Paetur/RSVP-Manager/blob/v0.15.0/INSTALL.md#existing-installations) for upload preferences, image dimensions, photo access and recovery, and translations. The application backup format remains 3. The complete SQL installer is for an empty application schema.
+2. Deploy the matching [photo-sharing Edge Function](https://github.com/Paetur/RSVP-Manager/blob/v0.15.0/docs/PhotoSharing.md#enable-photo-sharing) with the existing site origin and private storage settings. Keep guest upload and album access at their current settings.
+3. Deploy the website as described below. Confirm the version and backend in [deployment-state.json](https://wedding.notin.fo/deployment-state.json) and check the organizer's Storage settings. The website includes the browser photo preparation worker, both WebAssembly decoders and their licenses.
 
-Open **Actions → Deploy RSVP → Run workflow** on `main`. Select **deploy** and enter `v0.14.0`. Leaving the tag blank uses the release pinned in `deployment.json`. The workflow verifies full CI and the selected release archive, then publishes the website using GitHub Pages.
+## Deploy the website
 
-To roll back the website to 0.13.0, run **deploy** with `v0.13.0` after confirming backend compatibility. The Pages workflow updates website files. Database updates and event publication are separate administrator operations.
+Open **Actions → Deploy RSVP → Run workflow** on `main`. Select **deploy**. Leave the release tag blank to use the pin in `deployment.json` or enter `v0.15.0`. Pushing a commit alone leaves the installed site unchanged.
 
-## Existing backend and upgrades
+The workflow uses GitHub's temporary runner token to read release and workflow metadata. It requires successful database, guest feedback concurrency and browser jobs on the selected public tag's exact commit. It verifies the ZIP checksum and every file before creating the Pages artifact. Missing evidence, skipped jobs or a failed check stop the build. The workflow summary and the deployed metadata include the accepted CI run.
 
-The existing installation uses the configured Supabase project. Before deploying 0.14.0 over 0.13.0, retain a protected Full backup and apply the reviewed update for response display, translation mappings and private photo storage. Backups use format 3. For an empty application schema, use the complete SQL installer. [0.14.0 upgrade instructions](https://github.com/Paetur/RSVP-Manager/blob/v0.14.0/INSTALL.md#existing-installations)
+To restore the previous website, confirm backend compatibility and run **deploy** with `v0.14.0`. The optional [backend manager](pages-manager/README.md) uses **switch** and **rollback** to change backend connections. These operations are separate from website version selection.
 
-To enable guest photo uploads or the album, deploy the release-matching `photo-sharing` Edge Function to the existing Supabase project and configure its allowed origin and storage. [Photo Sharing setup](https://github.com/Paetur/RSVP-Manager/blob/v0.14.0/docs/PhotoSharing.md#enable-photo-sharing)
+## Public connection and domain
 
-The default **deploy** operation continues to use the existing public browser connection. This installation uses the two public Actions variables listed below. The [optional GitHub Pages backend manager](pages-manager/README.md) requires a separate service and GitHub App. Its **switch** and **rollback** operations are for changing backend connections.
+The standard deployment generates `js/config.js` from **Settings → Secrets and variables → Actions → Variables**. Supply both public values from the setup wizard and rerun **deploy** after a change. Keep service credentials in Supabase.
 
-For a separate new empty installation, create its Supabase project and use the setup wizard:
-
-Cloud project options:
-
-| Setting | Choose |
+| Repository variable | Wizard field |
 |---|---|
-| Enable Data API | ON |
-| Automatically expose new tables | OFF |
-| Enable automatic RLS | ON |
+| `RSVP_SUPABASE_URL` | `supabaseUrl` |
+| `RSVP_PUBLISHABLE_KEY` | `supabaseKey` |
 
-Keep public exposed to the Data API and app_private unexposed. Run the complete SQL installer once on an empty application schema. Use the complete release-matching Studio files for both Edge Functions and set platform Verify JWT OFF; the application’s own validation remains active.
+GitHub Pages serves the HTTPS domain with a DNS CNAME pointing to `paetur.github.io`. The installation path in `deployment.json` is empty.
 
-After the wizard verifies the connection and administrator, open **Settings → Secrets and variables → Actions → Variables** in this repository. Create:
-
-| Variable | Wizard/downloaded configuration field |
+| Supabase setting | Value |
 |---|---|
-| RSVP_SUPABASE_URL | supabaseUrl |
-| RSVP_PUBLISHABLE_KEY | supabaseKey |
+| `RSVP_SITE_ORIGIN` | `https://wedding.notin.fo` |
+| `RSVP_SITE_URL` and Auth Site URL | `https://wedding.notin.fo/` |
+| Administrator invitation redirect | `https://wedding.notin.fo/admin/?admin-invitation=1` |
 
-Use only the public project URL and public browser key. Rerun Deploy RSVP for the same release tag. The workflow generates js/config.js in the Pages artifact; committing a separate config file does not configure the generated website. Browser-local wizard settings apply only to that browser.
-
-Use `https://wedding.notin.fo` for RSVP_SITE_ORIGIN and `https://wedding.notin.fo/` for RSVP_SITE_URL. Set the Auth Site URL to the latter and allow `https://wedding.notin.fo/admin/?admin-invitation=1` as an invitation redirect. Keep the event unpublished while testing.
-
-## Domain
-
-GitHub Pages binds wedding.notin.fo to this repository with HTTPS enforcement. DNS CNAME points to paetur.github.io. Deployment path is empty, so the app is served at the domain root.
-
-## Verification before deployment
-
-The deployment checker requires successful full CI for the selected public release tag’s exact commit before it downloads/builds a Pages artifact. All three application jobs must pass; lightweight checks, skipped jobs, missing evidence or GitHub API failures stop deployment. If blocked, run the full verification workflow in the public release repository and wait for success, then retry this manual deployment workflow. The accepted CI commit and run URL are recorded in the new artifact.
-
-Deployment starts when an operator dispatches the manual workflow.
+For a separate new installation, follow the [Studio setup guide](https://wedding.notin.fo/docs/StudioSetup.html). Enable the Data API and automatic RLS, disable automatic exposure of new tables and expose only the public application API. Keep `app_private` private. Run the installer once on an empty application schema and deploy the matching Studio functions with platform JWT verification disabled so their own session and invitation checks can run. Keep the new event unpublished during setup.

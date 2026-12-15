@@ -39,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -54,6 +55,7 @@ jobs:
       - name: Download and verify selected release
         id: build
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           OPERATION: ${{ inputs.operation }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           PROFILE_ID: ${{ inputs.profile_id }}
