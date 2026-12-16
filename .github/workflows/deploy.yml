@@ -1,5 +1,5 @@
 name: Deploy RSVP
-run-name: RSVP ${{ inputs.operation }} ${{ inputs.release_tag }}
+run-name: RSVP ${{ inputs.operation }} ${{ inputs.release_tag || (inputs.operation == 'deploy' && 'from deployment.json') || 'on the installed release' }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +13,7 @@ on:
           - switch
           - rollback
       release_tag:
-        description: Published RSVP-Manager version tag (blank uses the configured or currently hosted release)
+        description: Published RSVP-Manager tag. Leave blank to deploy the pinned release or keep the installed release for a backend change.
         required: false
         type: string
       profile_id:
