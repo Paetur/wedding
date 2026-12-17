@@ -72,6 +72,15 @@ jobs:
             --operation "$OPERATION" --profile-id "$PROFILE_ID" --expected-profile "$EXPECTED_PROFILE" \
             --expected-active "$EXPECTED_ACTIVE" \
             --site-base "$PAGES_BASE_URL" --plan "$RUNNER_TEMP/rsvp-pages-plan.json"
+      - name: Verify the website matches the selected release
+        if: steps.build.outputs.publish == 'true' && inputs.operation == 'deploy'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          tag="${RELEASE_TAG:-$(jq -er '.releaseTag' deployment.json)}"
+          site="_site/$(jq -er '.path' deployment.json)"
+          test "$(jq -er '.version' "$site/version.json")" = "${tag#v}"
+          test "$(jq -er '.version' "$site/deployment-state.json")" = "${tag#v}"
       - name: Upload website
         if: steps.build.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v4
