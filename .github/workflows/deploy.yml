@@ -1,0 +1,106 @@
+name: Deploy RSVP
+run-name: RSVP ${{ inputs.operation }} ${{ inputs.release_tag || (inputs.operation == 'deploy' && 'from deployment.json') || 'on the installed release' }}
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Publish a release, switch the hosted backend, or restore the previous backend
+        required: true
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - switch
+          - rollback
+      release_tag:
+        description: Published RSVP-Manager tag. Leave blank to deploy the pinned release or keep the installed release for a backend change.
+        required: false
+        type: string
+      profile_id:
+        description: Saved profile ID for a switch
+        required: false
+        type: string
+      expected_profile:
+        description: Profile fingerprint supplied by the deployment controls
+        required: false
+        type: string
+      expected_active:
+        description: Current backend fingerprint supplied by the deployment controls
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Download and verify selected release
+        id: build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PROFILE_ID: ${{ inputs.profile_id }}
+          EXPECTED_PROFILE: ${{ inputs.expected_profile }}
+          EXPECTED_ACTIVE: ${{ inputs.expected_active }}
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          RSVP_SUPABASE_URL: ${{ vars.RSVP_SUPABASE_URL }}
+          RSVP_PUBLISHABLE_KEY: ${{ vars.RSVP_PUBLISHABLE_KEY }}
+          RSVP_BACKEND_ACTIVATION: ${{ vars.RSVP_BACKEND_ACTIVATION }}
+          RSVP_PAGES_MANAGEMENT_URL: ${{ vars.RSVP_PAGES_MANAGEMENT_URL }}
+          RSVP_PAGES_VARIABLE_TOKEN: ${{ secrets.RSVP_PAGES_VARIABLE_TOKEN }}
+        run: |
+          python3 build-pages.py --tag "$RELEASE_TAG" --output _site \
+            --operation "$OPERATION" --profile-id "$PROFILE_ID" --expected-profile "$EXPECTED_PROFILE" \
+            --expected-active "$EXPECTED_ACTIVE" \
+            --site-base "$PAGES_BASE_URL" --plan "$RUNNER_TEMP/rsvp-pages-plan.json"
+      - name: Verify the website matches the selected release
+        if: steps.build.outputs.publish == 'true' && inputs.operation == 'deploy'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          tag="${RELEASE_TAG:-$(jq -er '.releaseTag' deployment.json)}"
+          site="_site/$(jq -er '.path' deployment.json)"
+          test "$(jq -er '.version' "$site/version.json")" = "${tag#v}"
+          test "$(jq -er '.version' "$site/deployment-state.json")" = "${tag#v}"
+          test "$(jq -er '.version' "$site/deployment-manifest.json")" = "${tag#v}"
+          source_commit=$(jq -er '.sourceCommit | select(test("^[0-9a-f]{40}$"))' "$site/version.json")
+          test "$(jq -er '.releaseSourceCommit' "$site/deployment-state.json")" = "$source_commit"
+          jq -e '.fullCI | (.commit | test("^[0-9a-f]{40}$")) and
+            (.runURL | test("^https://github[.]com/Paetur/RSVP-Manager/actions/runs/[0-9]+$"))' "$site/deployment-state.json" >/dev/null
+      - name: Upload website
+        if: steps.build.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Record pending backend activation
+        if: steps.build.outputs.publish == 'true'
+        env:
+          RSVP_PAGES_VARIABLE_TOKEN: ${{ secrets.RSVP_PAGES_VARIABLE_TOKEN }}
+        run: python3 build-pages.py --stage-activation "$RUNNER_TEMP/rsvp-pages-plan.json"
+      - name: Publish Pages
+        id: publish
+        if: steps.build.outputs.publish == 'true'
+        uses: actions/deploy-pages@v4
+      - name: Verify the published backend and retain rollback
+        if: steps.build.outputs.publish == 'true'
+        env:
+          RSVP_PAGES_VARIABLE_TOKEN: ${{ secrets.RSVP_PAGES_VARIABLE_TOKEN }}
+        run: python3 build-pages.py --finalize-activation "$RUNNER_TEMP/rsvp-pages-plan.json"
